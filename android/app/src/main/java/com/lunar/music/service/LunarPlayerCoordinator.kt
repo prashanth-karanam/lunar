@@ -1,6 +1,5 @@
 package com.lunar.music.service
 
-import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.media.AudioDeviceInfo
@@ -710,20 +709,21 @@ class LunarPlayerCoordinator(context: Context) {
      * for a player that can sit paused behind other apps for hours.
      */
     fun onMemoryPressure(level: Int) {
+        val actions = MemoryTrimPolicy.forLevel(level)
         streamResolver.clearTransientCaches()
         lyricsRepo.clearCache()
 
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+        if (actions.dropSearchResults) {
             _searchResults.value = emptyList()
             lastRawSearchResults = emptyList()
         }
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE) {
+        if (actions.dropFeedCache) {
             val keepMood = _homeMood.value
             val keepFeed = homeFeedCache[keepMood]
             homeFeedCache.clear()
             if (keepFeed != null) homeFeedCache[keepMood] = keepFeed
         }
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE) {
+        if (actions.dropLocalLibrary) {
             _localLibrary.value = emptyList()
         }
     }

@@ -130,7 +130,8 @@ class ChunkedHttpMediaDataSource(
 
     @Synchronized
     override fun getSize(): Long {
-        if (totalSize <= 0L && !closed && !pageCache.containsKey(0L)) {
+        if (closed) return -1L
+        if (totalSize <= 0L && !pageCache.containsKey(0L)) {
             fetchPage(0L)
         }
         return if (totalSize > 0L) totalSize else -1L
