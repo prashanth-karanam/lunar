@@ -1,5 +1,6 @@
 package com.lunar.music.service
 
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.media.AudioDeviceInfo
@@ -559,6 +560,21 @@ class LunarPlayerCoordinator(context: Context) {
         LunarPlaybackService.notifyStateChanged(appContext)
     }
 
+    /** Explicit resume for MediaSession onPlay. Never toggles (that paused on 'play'). */
+    fun resumePlayback() {
+        val st = _playbackState.value
+        if (st.isPlaying) return
+        if (st.currentTrack == null) {
+            togglePlayPause()
+            return
+        }
+        sessionStartWallMs = System.currentTimeMillis()
+        ensureServiceStarted()
+        engine.setPlaying(true)
+        _playbackState.update { it.copy(isPlaying = true, isBuffering = false) }
+        LunarPlaybackService.notifyStateChanged(appContext)
+    }
+
     fun pausePlayback() {
         if (!_playbackState.value.isPlaying) return
         accumulatedListenMs += (System.currentTimeMillis() - sessionStartWallMs).coerceAtLeast(0L)
@@ -685,6 +701,31 @@ class LunarPlayerCoordinator(context: Context) {
                 it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
         }
         _playbackState.update { it.copy(earphonesConnected = connected) }
+    }
+
+    /**
+     * Called from Application.onTrimMemory / onLowMemory. Everything dropped here is
+     * re-derivable: resolved stream URLs, feed snapshots, search hits, the scanned library.
+     * Trading one network round-trip for not being killed in the background is the right deal
+     * for a player that can sit paused behind other apps for hours.
+     */
+    fun onMemoryPressure(level: Int) {
+        streamResolver.clearTransientCaches()
+        lyricsRepo.clearCache()
+
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            _searchResults.value = emptyList()
+            lastRawSearchResults = emptyList()
+        }
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE) {
+            val keepMood = _homeMood.value
+            val keepFeed = homeFeedCache[keepMood]
+            homeFeedCache.clear()
+            if (keepFeed != null) homeFeedCache[keepMood] = keepFeed
+        }
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE) {
+            _localLibrary.value = emptyList()
+        }
     }
 
     suspend fun requestBrainPlaylistDraft(prompt: String): BrainPlaylistDraft {

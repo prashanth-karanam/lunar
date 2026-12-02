@@ -7,7 +7,7 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
-import java.util.concurrent.ConcurrentHashMap
+import java.util.LinkedHashMap
 import java.util.concurrent.TimeUnit
 
 data class LyricLine(
@@ -30,7 +30,16 @@ class LyricsRepository {
         .readTimeout(7, TimeUnit.SECONDS)
         .build()
 
-    private val cache = ConcurrentHashMap<String, LyricsResult>()
+    // Bounded LRU: parsed LRC timelines are heavy and were previously kept forever.
+    private val cacheLock = Any()
+    private val cache = object : LinkedHashMap<String, LyricsResult>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LyricsResult>?): Boolean =
+            size > MAX_CACHED_LYRICS
+    }
+
+    fun clearCache() {
+        synchronized(cacheLock) { cache.clear() }
+    }
 
     suspend fun fetchLyrics(title: String, artist: String): LyricsResult = withContext(Dispatchers.IO) {
         val cleanTitle = cleanTrackMetadata(title)
@@ -41,14 +50,14 @@ class LyricsRepository {
             .substringBefore("•")
             .trim()
         val key = "$cleanTitle|$cleanArtist"
-        cache[key]?.let { return@withContext it }
+        synchronized(cacheLock) { cache[key] }?.let { return@withContext it }
 
         val direct = tryGetExact(cleanTitle, cleanArtist)
             ?: trySearchFallback("$cleanTitle $cleanArtist")
             ?: trySearchFallback(cleanTitle)
 
         val result = direct ?: LyricsResult(emptyList(), isSynced = false)
-        cache[key] = result
+        synchronized(cacheLock) { cache[key] = result }
         result
     }
 
@@ -144,4 +153,8 @@ class LyricsRepository {
             .replace(Regex("""\|.*$"""), "")
             .replace(Regex("""\s+"""), " ")
             .trim()
+
+    private companion object {
+        const val MAX_CACHED_LYRICS = 48
+    }
 }

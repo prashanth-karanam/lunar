@@ -1,3 +1,7 @@
 <resources>
     <color name="lunar_bg">#080B14</color>
+    <color name="widget_bg">#0B0E16</color>
+    <color name="widget_stroke">#1E2430</color>
+    <color name="widget_text">#F8FAFC</color>
+    <color name="widget_text_muted">#9AA2B1</color>
 </resources>

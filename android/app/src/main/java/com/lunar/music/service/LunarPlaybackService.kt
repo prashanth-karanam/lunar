@@ -83,7 +83,7 @@ class LunarPlaybackService : Service() {
 
         mediaSession = MediaSessionCompat(this, "LunarMediaSession").apply {
             setCallback(object : MediaSessionCompat.Callback() {
-                override fun onPlay() = coordinator.togglePlayPause()
+                override fun onPlay() = coordinator.resumePlayback()
                 override fun onPause() = coordinator.pausePlayback()
                 override fun onSkipToNext() = coordinator.skipNext()
                 override fun onSkipToPrevious() = coordinator.skipPrevious()
@@ -114,6 +114,9 @@ class LunarPlaybackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Android 12+ kills the process if startForeground() is not called within ~5s
+        // of startForegroundService(). Do it before anything else can throw.
+        ensureForeground()
         MediaButtonReceiver.handleIntent(mediaSession, intent)
         when (intent?.action) {
             ACTION_TOGGLE -> coordinator.togglePlayPause()
@@ -193,21 +196,45 @@ class LunarPlaybackService : Service() {
         sensorController.update(st.isPlaying, st.smart)
 
         val notification = buildNotification(track?.title ?: "Lunar Audio", track?.artist ?: "Ready", st.isPlaying)
-        if (st.isPlaying) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-                )
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
-            }
+        LunarWidgetProvider.updateAll(
+            context = this,
+            title = track?.title ?: "Lunar",
+            artist = track?.artist ?: getString(R.string.widget_idle),
+            isPlaying = st.isPlaying,
+            artwork = cachedArtBitmap,
+        )
+        if (track != null || st.isPlaying) {
+            // Stay foreground for the whole session. Bailing out of foreground while the
+            // service was started via startForegroundService() is what crashed the app.
+            startForegroundCompat(notification)
         } else {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            nm.notify(NOTIFICATION_ID, notification)
-            stopForeground(STOP_FOREGROUND_DETACH)
+            nm.cancel(NOTIFICATION_ID)
+            stopForeground(STOP_FOREGROUND_REMOVE)
         }
+    }
+
+    private fun startForegroundCompat(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun ensureForeground() {
+        val st = coordinator.playbackState.value
+        startForegroundCompat(
+            buildNotification(
+                st.currentTrack?.title ?: "Lunar Audio",
+                st.currentTrack?.artist ?: "Ready",
+                st.isPlaying,
+            )
+        )
     }
 
     private fun buildNotification(title: String, artist: String, isPlaying: Boolean): Notification {
@@ -288,9 +315,9 @@ class LunarPlaybackService : Service() {
         private const val CHANNEL_ID = "lunar_playback_channel"
         private const val NOTIFICATION_ID = 701
         private const val ACTION_SYNC = "com.lunar.music.action.SYNC"
-        private const val ACTION_TOGGLE = "com.lunar.music.action.TOGGLE"
-        private const val ACTION_NEXT = "com.lunar.music.action.NEXT"
-        private const val ACTION_PREV = "com.lunar.music.action.PREV"
+        const val ACTION_TOGGLE = "com.lunar.music.action.TOGGLE"
+        const val ACTION_NEXT = "com.lunar.music.action.NEXT"
+        const val ACTION_PREV = "com.lunar.music.action.PREV"
 
         fun notifyStateChanged(context: Context) {
             val st = (context.applicationContext as LunarApp).coordinator.playbackState.value

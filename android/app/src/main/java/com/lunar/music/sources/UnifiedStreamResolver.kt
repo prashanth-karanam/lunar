@@ -18,7 +18,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
+import java.util.LinkedHashMap
 import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
@@ -48,7 +48,13 @@ class UnifiedStreamResolver {
         val cachedAtMs: Long = System.currentTimeMillis(),
     )
 
-    private val streamCache = ConcurrentHashMap<String, ResolvedAudio>()
+    // Bounded LRU. This map used to grow for every track ever resolved in the process
+    // lifetime, pinning signed CDN URLs (and their query strings) in RAM forever.
+    private val streamCacheLock = Any()
+    private val streamCache = object : LinkedHashMap<String, ResolvedAudio>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ResolvedAudio>?): Boolean =
+            size > MAX_STREAM_CACHE_ENTRIES
+    }
 
     private val pipedInstances = listOf(
         "https://pipedapi.kavin.rocks",
@@ -324,7 +330,7 @@ class UnifiedStreamResolver {
         if (!videoId.isNullOrBlank() &&
             (track.source == AudioSource.YT_MUSIC || track.source == AudioSource.YOUTUBE)
         ) {
-            val cached = streamCache[videoId]?.takeIf {
+            val cached = cacheGet(videoId)?.takeIf {
                 System.currentTimeMillis() - it.cachedAtMs < 30 * 60 * 1000L
             }
             val resolved = cached
@@ -332,7 +338,7 @@ class UnifiedStreamResolver {
                 ?: resolvePipedAudioFallback(videoId)
 
             if (resolved != null && resolved.primaryUrl.isNotBlank()) {
-                streamCache[videoId] = resolved
+                cachePut(videoId, resolved)
                 return@withContext track.copy(
                     mediaUri = resolved.primaryUrl,
                     fallbackUris = resolved.fallbackUrls,
@@ -852,6 +858,20 @@ class UnifiedStreamResolver {
         }
     }
 
+    private fun cacheGet(key: String): ResolvedAudio? = synchronized(streamCacheLock) { streamCache[key] }
+
+    private fun cachePut(key: String, value: ResolvedAudio) {
+        synchronized(streamCacheLock) { streamCache[key] = value }
+    }
+
+    /**
+     * Drops every resolved stream URL. Cheap to rebuild on the next play, expensive to keep
+     * resident when the system is asking for memory.
+     */
+    fun clearTransientCaches() {
+        synchronized(streamCacheLock) { streamCache.clear() }
+    }
+
     private fun parseCompactMetricCount(text: String): Long {
         if (text.isBlank()) return 0L
         val trimmed = text.trim()
@@ -881,4 +901,8 @@ class UnifiedStreamResolver {
             .replace("&#039;", "'")
             .replace("&#39;", "'")
             .replace("&apos;", "'")
+
+    private companion object {
+        const val MAX_STREAM_CACHE_ENTRIES = 160
+    }
 }

@@ -259,7 +259,11 @@ class FloatingMiniPillService : Service(), LifecycleOwner, SavedStateRegistryOwn
     companion object {
         fun setEnabled(context: Context, enabled: Boolean) {
             if (enabled && Settings.canDrawOverlays(context)) {
-                context.startService(Intent(context, FloatingMiniPillService::class.java))
+                try {
+                    context.startService(Intent(context, FloatingMiniPillService::class.java))
+                } catch (_: IllegalStateException) {
+                    // Android 8+ blocks background service starts; the UI toggle retries.
+                }
             } else {
                 context.stopService(Intent(context, FloatingMiniPillService::class.java))
             }

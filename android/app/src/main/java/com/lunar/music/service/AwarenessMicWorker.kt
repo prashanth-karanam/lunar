@@ -27,6 +27,8 @@ class AwarenessMicWorker(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
+    private var runningConversation = false
+    private var runningHazard = false
 
     fun updateState(
         shouldRun: Boolean,
@@ -46,13 +48,17 @@ class AwarenessMicWorker(
             return
         }
         if (job?.isActive == true) {
-            // Restart with updated flags
+            // Only restart when the flags actually change. This used to tear down and
+            // rebuild AudioRecord on every notification refresh, glitching playback.
+            if (runningConversation == enableConversation && runningHazard == enableHazard) return
             stop()
         }
         start(enableConversation, enableHazard)
     }
 
     private fun start(enableConversation: Boolean, enableHazard: Boolean) {
+        runningConversation = enableConversation
+        runningHazard = enableHazard
         job = scope.launch {
             val sampleRate = 16_000
             val frameSize = 320 // 20 ms
@@ -120,6 +126,8 @@ class AwarenessMicWorker(
     fun stop() {
         job?.cancel()
         job = null
+        runningConversation = false
+        runningHazard = false
         engine.setDuckGain(1.0f)
         onStatusChanged(AwarenessStatus.INACTIVE)
     }

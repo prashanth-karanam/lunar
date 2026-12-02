@@ -1,7 +1,6 @@
 package com.lunar.music.audio
 
 import android.media.MediaDataSource
-import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.LinkedHashMap
@@ -19,10 +18,11 @@ class ChunkedHttpMediaDataSource(
     private val chunkSize = 262_144L // 256 KB
     private var totalSize: Long = -1L
 
-    // Keep up to 12 pages (~3 MB) hot so header/moov & nearby seek targets stay cached
+    // Keep up to 8 pages (~2 MB) hot so header/moov & nearby seek targets stay cached.
+    // 12 pages used to be pinned per open stream, on top of the decoder ring buffers.
     private val pageCache = object : LinkedHashMap<Long, ByteArray>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>?): Boolean =
-            size > 12
+            size > MAX_CACHED_PAGES
     }
 
     @Volatile
@@ -80,20 +80,19 @@ class ChunkedHttpMediaDataSource(
                     return null
                 }
 
-                val baos = ByteArrayOutputStream(chunkSize.toInt())
+                // Read straight into the page buffer: the old ByteArrayOutputStream +
+                // toByteArray() pair copied every 256 KB page twice.
+                val page = ByteArray(chunkSize.toInt())
+                var readTotal = 0
                 conn.inputStream.use { input ->
-                    val tmp = ByteArray(16_384)
-                    var readTotal = 0L
-                    while (!closed && readTotal < chunkSize) {
-                        val toRead = minOf(tmp.size.toLong(), chunkSize - readTotal).toInt()
-                        val n = input.read(tmp, 0, toRead)
+                    while (!closed && readTotal < page.size) {
+                        val n = input.read(page, readTotal, page.size - readTotal)
                         if (n == -1) break
-                        baos.write(tmp, 0, n)
                         readTotal += n
                     }
                 }
-                val bytes = baos.toByteArray()
-                if (bytes.isNotEmpty()) {
+                if (readTotal > 0) {
+                    val bytes = if (readTotal == page.size) page else page.copyOf(readTotal)
                     pageCache[pageStart] = bytes
                     return bytes
                 }
@@ -141,5 +140,9 @@ class ChunkedHttpMediaDataSource(
     override fun close() {
         closed = true
         pageCache.clear()
+    }
+
+    private companion object {
+        const val MAX_CACHED_PAGES = 8
     }
 }

@@ -213,6 +213,12 @@ class MediaCodecPcmDecoder(
                             outputDone = true
                         }
                     }
+
+                    else -> {
+                        // INFO_TRY_AGAIN_LATER / OUTPUT_BUFFERS_CHANGED: yield instead of
+                        // hot-spinning a core at 100% (this caused audible stutter/dropouts).
+                        delay(2)
+                    }
                 }
             }
 
