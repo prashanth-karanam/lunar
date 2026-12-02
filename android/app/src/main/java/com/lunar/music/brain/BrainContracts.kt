@@ -87,4 +87,6 @@ interface LunarBrain {
         seedTrack: Track?,
         pool: List<Track>,
     ): BrainPlaylistDraft
+
+    suspend fun loadRecentLogs(limit: Int = 12): List<String>
 }

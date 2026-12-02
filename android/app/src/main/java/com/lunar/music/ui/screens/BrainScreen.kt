@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lunar.music.brain.BrainNextDecision
 import com.lunar.music.brain.BrainPlaylistDraft
-import com.lunar.music.brain.PlaceholderBrain
+import com.lunar.music.brain.LunarBrain
 import com.lunar.music.model.Track
 import com.lunar.music.ui.components.LunarGlassSurface
 import com.lunar.music.ui.theme.LunarPalette
@@ -58,7 +58,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun BrainScreen(
-    brain: PlaceholderBrain,
+    brain: LunarBrain,
     palette: LunarPalette,
     themeConfig: LunarThemeConfig,
     onBuildPlaylistPreview: suspend (String) -> BrainPlaylistDraft,

@@ -11,7 +11,7 @@ import com.lunar.music.brain.BrainPlaylistDraft
 import com.lunar.music.brain.BrainSnapshot
 import com.lunar.music.brain.ExitReason
 import com.lunar.music.brain.LunarTelemetryDb
-import com.lunar.music.brain.PlaceholderBrain
+import com.lunar.music.brain.PerchanceBrain
 import com.lunar.music.brain.TelemetryEvent
 import com.lunar.music.data.LunarUserStore
 import com.lunar.music.model.AwarenessStatus
@@ -54,7 +54,7 @@ class LunarPlayerCoordinator(context: Context) {
 
     val userStore = LunarUserStore(appContext)
     val telemetryDb = LunarTelemetryDb(appContext)
-    val brain = PlaceholderBrain(telemetryDb)
+    val brain = PerchanceBrain(telemetryDb)
     val engine = LunarAudioEngineController(appContext)
     private val localScanner = LocalLibraryScanner(appContext)
     private val streamResolver = UnifiedStreamResolver()

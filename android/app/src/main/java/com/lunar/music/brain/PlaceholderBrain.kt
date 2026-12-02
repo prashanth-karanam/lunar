@@ -98,7 +98,7 @@ class PlaceholderBrain(
         )
     }
 
-    suspend fun loadRecentLogs(limit: Int = 12): List<String> = withContext(Dispatchers.IO) {
+    override suspend fun loadRecentLogs(limit: Int): List<String> = withContext(Dispatchers.IO) {
         telemetryDb.recentTelemetrySummaries(limit)
     }
 }
