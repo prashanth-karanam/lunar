@@ -1,0 +1,1 @@
+-keep class com.lunar.music.audio.NativeBridge { *; }

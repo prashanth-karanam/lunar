@@ -1,0 +1,8 @@
+[package]
+name = "lunar-brain"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+# Dedicated `brain` placeholder crate.
+# Future AI playlist builder, acoustic vibe matcher, and pinpoint ranker live here.

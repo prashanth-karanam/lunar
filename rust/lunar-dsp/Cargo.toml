@@ -1,0 +1,8 @@
+[package]
+name = "lunar-dsp"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+# Zero-dependency pure Rust real-time DSP math & FFT for ultra-fast builds and zero bloat.
+# All filter states are pre-allocated; audio callback path never allocates.
